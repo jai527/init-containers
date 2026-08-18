@@ -19,6 +19,7 @@ spec:
       environment: dev
       tier: db
       component: mysql
+
   template:
     metadata:
       labels:
@@ -26,28 +27,58 @@ spec:
         environment: dev
         tier: db
         component: mysql
+
     spec:
+      serviceAccountName: my-service-account
+
+      volumes:
+      - name: secrets
+        emptyDir: {}
+
+      initContainers:
+      - name: fetch-secret
+        image: public.ecr.aws/aws-cli/aws-cli:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          aws secretsmanager get-secret-value \
+            --secret-id Roboshop-dev-mysql-root-password \
+            --query SecretString \
+            --output text > /shared/mysql-secret-reader.txt
+
+        volumeMounts:
+        - name: secrets
+          mountPath: /shared
+
       containers:
       - name: mysql
         image: jayashankar1994/mysql:1.4.0
+
+        volumeMounts:
+        - name: secrets
+          mountPath: /secrets
+
 ---
 apiVersion: v1
 kind: Service
 
 metadata:
   name: mysql
+  namespace: roboshop
   labels:
     project: roboshop
     environment: dev
     tier: db
     component: mysql
+
 spec:
   selector:
     project: roboshop
     environment: dev
     tier: db
     component: mysql
-    
+
   ports:
   - protocol: TCP
     port: 3306
